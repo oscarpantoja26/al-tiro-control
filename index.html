@@ -16,6 +16,7 @@ body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#
 header{background:#0a1f44;color:#fff;padding:18px 16px 14px;text-align:center}
 header h1{font-size:22px;letter-spacing:.5px}
 header p{font-size:13px;opacity:.85;margin-top:2px}
+.ver{display:inline-block;background:#ffd84d;color:#0a1f44;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:6px;vertical-align:middle}
 .wrap{max-width:520px;margin:0 auto;padding:14px}
 .card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .card h2{font-size:15px;margin-bottom:10px;color:#0a1f44}
@@ -48,11 +49,15 @@ li .m{color:#5b6b63;font-size:12px}
 .resv-actions button{min-height:30px;padding:5px 9px;font-size:12px;border-radius:9px}
 .resv-info{min-width:0}
 .resv-info .rname{font-weight:700}
+.setrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #eef1ef;font-size:14px}
+.setrow:last-child{border-bottom:0}
+.setrow label{flex:1}
+.setrow input{width:90px;padding:9px;border:1px solid #ccd6d1;border-radius:10px;font-size:15px;text-align:right}
 </style>
 </head>
 <body>
 <header>
-<h1>AL TIRO CONTROL</h1>
+<h1>AL TIRO CONTROL <span class="ver">v2</span></h1>
 <p>Autolavado · Rioverde, S.L.P. · Mar–Dom 11 am a 6 pm</p>
 </header>
 <div class="wrap">
@@ -121,23 +126,47 @@ li .m{color:#5b6b63;font-size:12px}
 <p class="small" id="movEmpty">Sin movimientos todavía.</p>
 </div>
 <div class="card">
+<h2>Resumen del mes</h2>
+<div class="totals">
+<div><div class="lbl">Vendido</div><div class="val" id="mVend">$0</div></div>
+<div><div class="lbl">Gastos</div><div class="val" id="mGasto">$0</div></div>
+<div><div class="lbl">Comisión empleado</div><div class="val" id="mCom">$0</div></div>
+<div class="neto"><div class="lbl">Para ti</div><div class="val" id="mNeto">$0</div></div>
+</div>
+<p class="small" id="mLabel" style="margin-top:8px"></p>
+</div>
+<div class="card">
 <h2>Totales acumulados</h2>
 <div class="totals">
 <div><div class="lbl">Vendido total</div><div class="val" id="gVend">$0</div></div>
 <div><div class="lbl">Para ti total</div><div class="val" id="gNeto">$0</div></div>
 </div>
-<p class="small" style="margin-top:8px">Los datos se guardan en este navegador. Puedes respaldar con el botón de abajo.</p>
+<p class="small" style="margin-top:8px">Tus ventas se guardan automáticamente en este teléfono.</p>
 <div class="row">
-<button class="sec" id="csvBtn">Descargar respaldo</button>
+<button class="sec" id="csvBtn">Respaldo CSV</button>
+<button class="sec" id="jsonBtn">Exportar respaldo</button>
+</div>
+<div class="row">
+<button class="sec" id="importBtn">Importar respaldo</button>
 <button class="sec" id="resetBtn">Reiniciar datos</button>
 </div>
+<input type="file" id="importFile" accept=".json,application/json" style="display:none">
+</div>
+<div class="card">
+<h2>Ajustes</h2>
+<div class="setrow"><label>Comisión del empleado (%)</label><input type="number" id="setCom" min="0" max="100" step="1" inputmode="numeric"></div>
+<div class="setrow"><label>Renta mensual ($)</label><input type="number" id="setRent" min="0" step="1" inputmode="numeric"></div>
+<p class="small" id="setRentDaily" style="margin:6px 0"></p>
+<div id="setPrices"></div>
+<div class="row">
+<button id="saveSettingsBtn">Guardar ajustes</button>
+</div>
+<p class="small" style="margin-top:8px">Los precios nuevos se aplican a los lavados que registres de aquí en adelante.</p>
 </div>
 </div>
 <script>
 const KEY='altiro-control-v1';
-const RENT_MONTHLY=1400;
-const RENT_DAILY=RENT_MONTHLY/30;
-const PRICES=[
+const DEFAULT_PRICES=[
  {label:'Auto compacto Básico',amt:100},
  {label:'Auto compacto Completo',amt:150},
  {label:'Camioneta mediana Básico',amt:130},
@@ -150,6 +179,8 @@ const PRICES=[
 function seed(){
  return {
   commission:0.33,
+  rentMonthly:1400,
+  prices:DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt})),
   days:{
    '2026-11-14':[
     {type:'sale',label:'Camioneta grande Completo',amt:200},
@@ -161,35 +192,108 @@ function seed(){
    '2026-11-15':[
     {type:'sale',label:'Auto compacto Completo',amt:150},
     {type:'expense',label:'Gasolina',amt:50}
+   ],
+   '2026-11-17':[
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Básico',amt:100}
+   ],
+   '2026-11-18':[
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Camioneta mediana Completo',amt:180},
+    {type:'sale',label:'Camioneta grande Completo',amt:200},
+    {type:'expense',label:'Gasolina',amt:100},
+    {type:'expense',label:'Productos',amt:295},
+    {type:'expense',label:'Otro',amt:150}
+   ],
+   '2026-11-19':[
+    {type:'sale',label:'Moto',amt:50},
+    {type:'sale',label:'Moto',amt:50}
+   ],
+   '2026-11-20':[
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Básico',amt:100},
+    {type:'sale',label:'Camioneta mediana Completo',amt:180}
+   ],
+   '2026-11-30':[
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Camioneta grande Completo',amt:200},
+    {type:'sale',label:'Moto',amt:50}
+   ],
+   '2026-12-03':[
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Camioneta grande Completo',amt:200},
+    {type:'sale',label:'Monto libre (lavada de motor)',amt:80},
+    {type:'expense',label:'Gasolina',amt:150}
+   ],
+   '2026-12-04':[
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Auto compacto Completo',amt:150},
+    {type:'sale',label:'Moto',amt:50},
+    {type:'expense',label:'Productos',amt:105}
    ]
   },
-  reservations:[]
+  reservations:[
+   {id:202611210830,name:'Albino',phone:'',date:'2026-11-21',time:'08:30',service:'Camioneta grande Completo',amt:200,status:'pend'}
+  ]
  };
 }
 let data;
 try{ data=JSON.parse(localStorage.getItem(KEY))||seed(); }catch(e){ data=seed(); }
 if(!data.reservations) data.reservations=[];
+if(!data.days) data.days={};
+// Migración v1 -> v2: conserva las ventas ya guardadas y agrega precios y renta editables.
+if(!data.prices || !Array.isArray(data.prices) || !data.prices.length){
+ data.prices=DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt}));
+}
+if(typeof data.commission!=='number') data.commission=0.33;
+if(typeof data.rentMonthly!=='number') data.rentMonthly=1400;
 function save(){ localStorage.setItem(KEY,JSON.stringify(data)); }
+function rentDaily(){ return data.rentMonthly/30; }
 function fmt(n){ return '$'+Number(n).toFixed(2).replace(/\.00$/,''); }
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function shiftDay(s,n){ const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function prettyDay(s){ const d=new Date(s+'T12:00:00'); return d.toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short'}); }
+function monthName(s){ const d=new Date(s+'T12:00:00'); return d.toLocaleDateString('es-MX',{month:'long',year:'numeric'}); }
 let curDay=todayStr();
 if(!data.days[curDay]) data.days[curDay]=[];
-const washBtns=document.getElementById('washBtns');
-PRICES.forEach(p=>{
- const b=document.createElement('button');
- b.textContent=p.label+' $'+p.amt;
- b.onclick=()=>{ addMove({type:'sale',label:p.label,amt:p.amt}); };
- washBtns.appendChild(b);
-});
-const resvService=document.getElementById('resvService');
-PRICES.forEach(p=>{
- const o=document.createElement('option');
- o.value=p.label+'|'+p.amt;
- o.textContent=p.label+' $'+p.amt;
- resvService.appendChild(o);
-});
+function buildWashButtons(){
+ const washBtns=document.getElementById('washBtns');
+ washBtns.innerHTML='';
+ data.prices.forEach(p=>{
+  const b=document.createElement('button');
+  b.textContent=p.label+' $'+p.amt;
+  b.onclick=()=>{ addMove({type:'sale',label:p.label,amt:p.amt}); };
+  washBtns.appendChild(b);
+ });
+ const resvService=document.getElementById('resvService');
+ resvService.innerHTML='';
+ data.prices.forEach(p=>{
+  const o=document.createElement('option');
+  o.value=p.label+'|'+p.amt;
+  o.textContent=p.label+' $'+p.amt;
+  resvService.appendChild(o);
+ });
+}
+function buildSettings(){
+ document.getElementById('setCom').value=Math.round(data.commission*100);
+ document.getElementById('setRent').value=data.rentMonthly;
+ document.getElementById('setRentDaily').textContent='Renta por día con movimientos: '+fmt(rentDaily());
+ const wrap=document.getElementById('setPrices');
+ wrap.innerHTML='';
+ data.prices.forEach((p,i)=>{
+  const div=document.createElement('div');
+  div.className='setrow';
+  div.innerHTML='<label>'+p.label+' ($)</label><input type="number" min="0" step="1" inputmode="numeric" data-price-i="'+i+'" value="'+p.amt+'">';
+  wrap.appendChild(div);
+ });
+}
 document.getElementById('resvDate').value=todayStr();
 function addMove(m){
  if(!data.days[curDay]) data.days[curDay]=[];
@@ -212,7 +316,7 @@ document.getElementById('resvBtn').onclick=()=>{
  const date=document.getElementById('resvDate').value;
  const time=document.getElementById('resvTime').value;
  if(!name||!date||!time){ alert('Falta el nombre, la fecha o la hora de la reservación.'); return; }
- const parts=resvService.value.split('|');
+ const parts=document.getElementById('resvService').value.split('|');
  data.reservations.push({
   id:Date.now(),
   name:name,
@@ -288,7 +392,62 @@ document.getElementById('csvBtn').onclick=()=>{
  const blob=new Blob([rows.join('\n')],{type:'text/csv'});
  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='al-tiro-ventas.csv'; a.click();
 };
+document.getElementById('jsonBtn').onclick=()=>{
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='al-tiro-respaldo.json'; a.click();
+};
+document.getElementById('importBtn').onclick=()=>{
+ document.getElementById('importFile').click();
+};
+document.getElementById('importFile').addEventListener('change',(e)=>{
+ const f=e.target.files[0];
+ if(!f) return;
+ const rd=new FileReader();
+ rd.onload=()=>{
+  try{
+   const obj=JSON.parse(rd.result);
+   if(!obj || typeof obj!=='object' || !obj.days || typeof obj.days!=='object'){
+    alert('Ese archivo no es un respaldo válido de Al Tiro.');
+    return;
+   }
+   if(!confirm('¿Cargar este respaldo? Se reemplazan los datos actuales de la app.')) return;
+   data=obj;
+   if(!data.reservations) data.reservations=[];
+   if(!data.prices || !Array.isArray(data.prices) || !data.prices.length){
+    data.prices=DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt}));
+   }
+   if(typeof data.commission!=='number') data.commission=0.33;
+   if(typeof data.rentMonthly!=='number') data.rentMonthly=1400;
+   save(); curDay=todayStr(); render();
+   alert('Respaldo cargado.');
+  }catch(err){
+   alert('No se pudo leer el respaldo.');
+  }
+  e.target.value='';
+ };
+ rd.readAsText(f);
+});
+document.getElementById('saveSettingsBtn').onclick=()=>{
+ const com=parseFloat(document.getElementById('setCom').value);
+ const rent=parseFloat(document.getElementById('setRent').value);
+ if(isNaN(com)||com<0||com>100){ alert('La comisión debe ser un número entre 0 y 100.'); return; }
+ if(isNaN(rent)||rent<0){ alert('La renta debe ser un número mayor o igual a 0.'); return; }
+ const newPrices=[];
+ let ok=true;
+ document.querySelectorAll('input[data-price-i]').forEach(inp=>{
+  const v=parseFloat(inp.value);
+  if(isNaN(v)||v<0){ ok=false; return; }
+  newPrices.push({label:data.prices[parseInt(inp.dataset.priceI,10)].label,amt:v});
+ });
+ if(!ok||newPrices.length!==data.prices.length){ alert('Revisa los precios, todos deben ser números mayores o iguales a 0.'); return; }
+ data.commission=com/100;
+ data.rentMonthly=rent;
+ data.prices=newPrices;
+ save(); buildWashButtons(); buildSettings(); render();
+ alert('Ajustes guardados.');
+};
 function render(){
+ buildWashButtons();
  document.getElementById('dayLabel').textContent=prettyDay(curDay);
  const moves=data.days[curDay]||[];
  let vend=0,veh=0,gasto=0;
@@ -302,18 +461,35 @@ function render(){
  ul.querySelectorAll('button[data-i]').forEach(b=>{ b.onclick=()=>{ moves.splice(parseInt(b.dataset.i),1); save(); render(); }; });
  document.getElementById('movEmpty').style.display=moves.length?'none':'block';
  const com=vend*data.commission;
- const neto=vend-com-gasto-RENT_DAILY;
+ const hasMoves=moves.length>0;
+ const rentDay=hasMoves?rentDaily():0;
+ const neto=vend-com-gasto-rentDay;
  document.getElementById('tVend').textContent=fmt(vend);
  document.getElementById('tVeh').textContent=veh;
  document.getElementById('tCom').textContent='−'+fmt(com);
  document.getElementById('tNeto').textContent=fmt(neto);
- document.getElementById('tGasto').textContent=(gasto?('Gastos del día: '+fmt(gasto)+' · '):'')+'Renta del día: '+fmt(RENT_DAILY);
+ document.getElementById('tGasto').textContent=(gasto?('Gastos del día: '+fmt(gasto)+' · '):'')+(hasMoves?('Renta del día: '+fmt(rentDay)):('Sin renta: día sin movimientos'));
  let gv=0,gg=0,gd=0;
  Object.values(data.days).forEach(ms=>{ if(!ms.length) return; gd++; ms.forEach(m=>{ if(m.type==='sale') gv+=m.amt; else gg+=m.amt; }); });
  document.getElementById('gVend').textContent=fmt(gv);
- document.getElementById('gNeto').textContent=fmt(gv-gv*data.commission-gg-gd*RENT_DAILY);
+ document.getElementById('gNeto').textContent=fmt(gv-gv*data.commission-gg-gd*rentDaily());
+ const ym=curDay.slice(0,7);
+ let mv=0,mg=0,md=0;
+ Object.keys(data.days).forEach(d=>{
+  if(!d.startsWith(ym)) return;
+  const ms=data.days[d];
+  if(!ms.length) return;
+  md++;
+  ms.forEach(m=>{ if(m.type==='sale') mv+=m.amt; else mg+=m.amt; });
+ });
+ document.getElementById('mVend').textContent=fmt(mv);
+ document.getElementById('mGasto').textContent=fmt(mg);
+ document.getElementById('mCom').textContent='−'+fmt(mv*data.commission);
+ document.getElementById('mNeto').textContent=fmt(mv-mv*data.commission-mg-md*rentDaily());
+ document.getElementById('mLabel').textContent=monthName(curDay)+' · '+md+' día'+(md===1?'':'s')+' con movimientos · Renta: '+fmt(md*rentDaily());
  renderResv();
 }
+buildSettings();
 render();
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 </script>
