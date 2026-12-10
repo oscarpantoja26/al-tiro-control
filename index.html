@@ -53,11 +53,18 @@ li .m{color:#5b6b63;font-size:12px}
 .setrow:last-child{border-bottom:0}
 .setrow label{flex:1}
 .setrow input{width:90px;padding:9px;border:1px solid #ccd6d1;border-radius:10px;font-size:15px;text-align:right}
+.emp-sel button{flex:1;min-height:48px}
+.emp-sel button.sel{background:#0a1f44;color:#fff}
+.emp-sel button:not(.sel){background:#eef1f8;color:#0a1f44}
+.paidbtn{min-height:28px;padding:4px 8px;font-size:12px;border-radius:9px}
+.paidbtn.pagado{background:#e2f3e5;color:#1d6b2f}
+.paidbtn.pendiente{background:#fff3d6;color:#8a5a12}
+.emp-line{font-size:13px;padding:3px 0}
 </style>
 </head>
 <body>
 <header>
-<h1>AL TIRO CONTROL <span class="ver">v2</span></h1>
+<h1>AL TIRO CONTROL <span class="ver">v3</span></h1>
 <p>Autolavado · Rioverde, S.L.P. · Mar–Dom 11 am a 6 pm</p>
 </header>
 <div class="wrap">
@@ -73,14 +80,18 @@ li .m{color:#5b6b63;font-size:12px}
 <div class="totals">
 <div><div class="lbl">Vendido</div><div class="val" id="tVend">$0</div></div>
 <div><div class="lbl">Vehículos</div><div class="val" id="tVeh">0</div></div>
-<div><div class="lbl">Comisión empleado 33%</div><div class="val" id="tCom">$0</div></div>
+<div><div class="lbl">Comisión total</div><div class="val" id="tCom">$0</div></div>
 <div class="neto"><div class="lbl">Para ti</div><div class="val" id="tNeto">$0</div></div>
 </div>
+<div id="tEmp" style="margin-top:10px"></div>
+<p class="small" id="tPago" style="margin-top:6px"></p>
 <p class="small" id="tGasto" style="margin-top:8px"></p>
 </div>
 <div class="card">
 <h2>Registrar lavado</h2>
-<div class="btns" id="washBtns"></div>
+<p class="small" style="margin-bottom:8px">¿Quién lava?</p>
+<div class="row emp-sel" id="empSel"></div>
+<div class="btns" id="washBtns" style="margin-top:8px"></div>
 <div class="row">
 <input type="number" id="customAmt" placeholder="Monto libre $" min="0" step="1" inputmode="numeric">
 <button class="sec" id="customBtn">Agregar</button>
@@ -130,9 +141,10 @@ li .m{color:#5b6b63;font-size:12px}
 <div class="totals">
 <div><div class="lbl">Vendido</div><div class="val" id="mVend">$0</div></div>
 <div><div class="lbl">Gastos</div><div class="val" id="mGasto">$0</div></div>
-<div><div class="lbl">Comisión empleado</div><div class="val" id="mCom">$0</div></div>
+<div><div class="lbl">Comisión empleados</div><div class="val" id="mCom">$0</div></div>
 <div class="neto"><div class="lbl">Para ti</div><div class="val" id="mNeto">$0</div></div>
 </div>
+<p class="small" id="mEmp" style="margin-top:8px"></p>
 <p class="small" id="mLabel" style="margin-top:8px"></p>
 </div>
 <div class="card">
@@ -154,7 +166,10 @@ li .m{color:#5b6b63;font-size:12px}
 </div>
 <div class="card">
 <h2>Ajustes</h2>
-<div class="setrow"><label>Comisión del empleado (%)</label><input type="number" id="setCom" min="0" max="100" step="1" inputmode="numeric"></div>
+<div class="setrow"><label>Nombre empleado 1</label><input type="text" id="setEmp1Name" style="width:130px;text-align:left"></div>
+<div class="setrow"><label>Comisión empleado 1 (%)</label><input type="number" id="setEmp1Com" min="0" max="100" step="1" inputmode="numeric"></div>
+<div class="setrow"><label>Nombre empleado 2</label><input type="text" id="setEmp2Name" style="width:130px;text-align:left"></div>
+<div class="setrow"><label>Comisión empleado 2 (%)</label><input type="number" id="setEmp2Com" min="0" max="100" step="1" inputmode="numeric"></div>
 <div class="setrow"><label>Renta mensual ($)</label><input type="number" id="setRent" min="0" step="1" inputmode="numeric"></div>
 <p class="small" id="setRentDaily" style="margin:6px 0"></p>
 <div id="setPrices"></div>
@@ -179,6 +194,10 @@ const DEFAULT_PRICES=[
 function seed(){
  return {
   commission:0.33,
+  employees:[
+   {name:'Empleado 1',commission:0.33},
+   {name:'Empleado 2',commission:0.33}
+  ],
   rentMonthly:1400,
   prices:DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt})),
   days:{
@@ -276,14 +295,28 @@ function seed(){
 }
 let data;
 try{ data=JSON.parse(localStorage.getItem(KEY))||seed(); }catch(e){ data=seed(); }
-if(!data.reservations) data.reservations=[];
-if(!data.days) data.days={};
-// Migración v1 -> v2: conserva las ventas ya guardadas y agrega precios y renta editables.
-if(!data.prices || !Array.isArray(data.prices) || !data.prices.length){
- data.prices=DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt}));
+// Migración: conserva las ventas ya guardadas y completa los campos nuevos.
+// Las ventas viejas sin empleado quedan con Empleado 1 y como pagadas.
+function migrateData(){
+ if(!data.reservations) data.reservations=[];
+ if(!data.days) data.days={};
+ if(!data.prices || !Array.isArray(data.prices) || !data.prices.length){
+  data.prices=DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt}));
+ }
+ if(typeof data.commission!=='number') data.commission=0.33;
+ if(typeof data.rentMonthly!=='number') data.rentMonthly=1400;
+ if(!Array.isArray(data.employees)||data.employees.length!==2){
+  data.employees=[
+   {name:'Empleado 1',commission:data.commission},
+   {name:'Empleado 2',commission:data.commission}
+  ];
+ }
+ data.employees.forEach((e,i)=>{
+  if(typeof e.commission!=='number') e.commission=0.33;
+  if(!e.name) e.name='Empleado '+(i+1);
+ });
 }
-if(typeof data.commission!=='number') data.commission=0.33;
-if(typeof data.rentMonthly!=='number') data.rentMonthly=1400;
+migrateData();
 function save(){ localStorage.setItem(KEY,JSON.stringify(data)); }
 function rentDaily(){ return data.rentMonthly/30; }
 function fmt(n){ return '$'+Number(n).toFixed(2).replace(/\.00$/,''); }
@@ -292,6 +325,22 @@ function shiftDay(s,n){ const d=new Date(s+'T12:00:00'); d.setDate(d.getDate()+n
 function prettyDay(s){ const d=new Date(s+'T12:00:00'); return d.toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short'}); }
 function monthName(s){ const d=new Date(s+'T12:00:00'); return d.toLocaleDateString('es-MX',{month:'long',year:'numeric'}); }
 let curDay=todayStr();
+let curEmp=0;
+function empOf(m){ return (m&&typeof m.emp==='number')?m.emp:0; }
+function paidOf(m){ return !m||m.paid!==false; }
+function empName(i){ return (data.employees[i]&&data.employees[i].name)||('Empleado '+(i+1)); }
+function empRate(i){ const e=data.employees[i]; return (e&&typeof e.commission==='number')?e.commission:0.33; }
+function buildEmpSel(){
+ const wrap=document.getElementById('empSel');
+ wrap.innerHTML='';
+ [0,1].forEach(i=>{
+  const b=document.createElement('button');
+  b.textContent=empName(i);
+  b.className=curEmp===i?'sel':'';
+  b.onclick=()=>{ curEmp=i; buildEmpSel(); };
+  wrap.appendChild(b);
+ });
+}
 if(!data.days[curDay]) data.days[curDay]=[];
 function buildWashButtons(){
  const washBtns=document.getElementById('washBtns');
@@ -299,7 +348,7 @@ function buildWashButtons(){
  data.prices.forEach(p=>{
   const b=document.createElement('button');
   b.textContent=p.label+' $'+p.amt;
-  b.onclick=()=>{ addMove({type:'sale',label:p.label,amt:p.amt}); };
+  b.onclick=()=>{ addMove({type:'sale',label:p.label,amt:p.amt,emp:curEmp,paid:true}); };
   washBtns.appendChild(b);
  });
  const resvService=document.getElementById('resvService');
@@ -312,7 +361,10 @@ function buildWashButtons(){
  });
 }
 function buildSettings(){
- document.getElementById('setCom').value=Math.round(data.commission*100);
+ document.getElementById('setEmp1Name').value=empName(0);
+ document.getElementById('setEmp1Com').value=Math.round(empRate(0)*100);
+ document.getElementById('setEmp2Name').value=empName(1);
+ document.getElementById('setEmp2Com').value=Math.round(empRate(1)*100);
  document.getElementById('setRent').value=data.rentMonthly;
  document.getElementById('setRentDaily').textContent='Renta por día con movimientos: '+fmt(rentDaily());
  const wrap=document.getElementById('setPrices');
@@ -332,7 +384,7 @@ function addMove(m){
 document.getElementById('customBtn').onclick=()=>{
  const v=parseFloat(document.getElementById('customAmt').value);
  if(!v||v<=0) return;
- addMove({type:'sale',label:'Monto libre',amt:v});
+ addMove({type:'sale',label:'Monto libre',amt:v,emp:curEmp,paid:true});
  document.getElementById('customAmt').value='';
 };
 document.getElementById('expBtn').onclick=()=>{
@@ -398,7 +450,7 @@ function renderResv(){
    if(act==='ok'){
     r.status='ok';
     if(!data.days[r.date]) data.days[r.date]=[];
-    data.days[r.date].push({type:'sale',label:'Reservación: '+r.name+' — '+r.service,amt:r.amt});
+    data.days[r.date].push({type:'sale',label:'Reservación: '+r.name+' — '+r.service,amt:r.amt,emp:curEmp,paid:true});
    } else if(act==='can'){
     r.status='can';
    } else {
@@ -414,8 +466,8 @@ document.getElementById('resetBtn').onclick=()=>{
  if(confirm('¿Borrar todos los datos guardados?')){ data=seed(); save(); curDay=todayStr(); render(); }
 };
 document.getElementById('csvBtn').onclick=()=>{
- let rows=['fecha,tipo,concepto,monto'];
- Object.keys(data.days).sort().forEach(d=>{ data.days[d].forEach(m=>{ rows.push(d+','+m.type+','+m.label+','+m.amt); }); });
+ let rows=['fecha,tipo,concepto,monto,empleado,pagado'];
+ Object.keys(data.days).sort().forEach(d=>{ data.days[d].forEach(m=>{ rows.push(d+','+m.type+','+m.label+','+m.amt+','+(m.type==='sale'?empName(empOf(m)):'')+','+(m.type==='sale'?(paidOf(m)?'pagado':'pendiente'):'')); }); });
  rows.push('');
  rows.push('fecha,hora,cliente,telefono,servicio,monto,estado');
  data.reservations.slice().sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time)).forEach(r=>{ rows.push(r.date+','+r.time+','+r.name+','+(r.phone||'')+','+r.service+','+r.amt+','+resvStatusLabel(r.status)); });
@@ -442,12 +494,7 @@ document.getElementById('importFile').addEventListener('change',(e)=>{
    }
    if(!confirm('¿Cargar este respaldo? Se reemplazan los datos actuales de la app.')) return;
    data=obj;
-   if(!data.reservations) data.reservations=[];
-   if(!data.prices || !Array.isArray(data.prices) || !data.prices.length){
-    data.prices=DEFAULT_PRICES.map(p=>({label:p.label,amt:p.amt}));
-   }
-   if(typeof data.commission!=='number') data.commission=0.33;
-   if(typeof data.rentMonthly!=='number') data.rentMonthly=1400;
+   migrateData();
    save(); curDay=todayStr(); render();
    alert('Respaldo cargado.');
   }catch(err){
@@ -458,9 +505,12 @@ document.getElementById('importFile').addEventListener('change',(e)=>{
  rd.readAsText(f);
 });
 document.getElementById('saveSettingsBtn').onclick=()=>{
- const com=parseFloat(document.getElementById('setCom').value);
+ const n1=document.getElementById('setEmp1Name').value.trim()||'Empleado 1';
+ const c1=parseFloat(document.getElementById('setEmp1Com').value);
+ const n2=document.getElementById('setEmp2Name').value.trim()||'Empleado 2';
+ const c2=parseFloat(document.getElementById('setEmp2Com').value);
  const rent=parseFloat(document.getElementById('setRent').value);
- if(isNaN(com)||com<0||com>100){ alert('La comisión debe ser un número entre 0 y 100.'); return; }
+ if(isNaN(c1)||c1<0||c1>100||isNaN(c2)||c2<0||c2>100){ alert('La comisión debe ser un número entre 0 y 100.'); return; }
  if(isNaN(rent)||rent<0){ alert('La renta debe ser un número mayor o igual a 0.'); return; }
  const newPrices=[];
  let ok=true;
@@ -470,27 +520,41 @@ document.getElementById('saveSettingsBtn').onclick=()=>{
   newPrices.push({label:data.prices[parseInt(inp.dataset.priceI,10)].label,amt:v});
  });
  if(!ok||newPrices.length!==data.prices.length){ alert('Revisa los precios, todos deben ser números mayores o iguales a 0.'); return; }
- data.commission=com/100;
+ data.employees=[{name:n1,commission:c1/100},{name:n2,commission:c2/100}];
+ data.commission=c1/100;
  data.rentMonthly=rent;
  data.prices=newPrices;
- save(); buildWashButtons(); buildSettings(); render();
+ save(); buildEmpSel(); buildWashButtons(); buildSettings(); render();
  alert('Ajustes guardados.');
 };
 function render(){
+ buildEmpSel();
  buildWashButtons();
  document.getElementById('dayLabel').textContent=prettyDay(curDay);
  const moves=data.days[curDay]||[];
- let vend=0,veh=0,gasto=0;
+ let vend=0,veh=0,gasto=0,pagado=0,pendiente=0;
+ const empVeh=[0,0], empComAmt=[0,0];
  const ul=document.getElementById('movList'); ul.innerHTML='';
  moves.forEach((m,i)=>{
-  if(m.type==='sale'){ vend+=m.amt; veh++; } else { gasto+=m.amt; }
+  if(m.type==='sale'){
+   vend+=m.amt; veh++;
+   const ei=empOf(m);
+   empVeh[ei]++;
+   empComAmt[ei]+=m.amt*empRate(ei);
+   if(paidOf(m)) pagado+=m.amt; else pendiente+=m.amt;
+  } else { gasto+=m.amt; }
   const li=document.createElement('li');
-  li.innerHTML='<span>'+m.label+' <span class="m">'+(m.type==='sale'?'venta':'gasto')+'</span></span><span class="'+(m.type==='expense'?'neg':'')+'">'+(m.type==='expense'?'−':'')+fmt(m.amt)+' <button class="sec" style="min-height:28px;padding:4px 8px;font-size:12px" data-i="'+i+'">Borrar</button></span>';
+  if(m.type==='sale'){
+   li.innerHTML='<span>'+m.label+' <span class="m">· '+empName(empOf(m))+'</span></span><span>'+fmt(m.amt)+' <button class="paidbtn '+(paidOf(m)?'pagado':'pendiente')+'" data-paid-i="'+i+'">'+(paidOf(m)?'Pagado':'Pendiente')+'</button> <button class="sec" style="min-height:28px;padding:4px 8px;font-size:12px" data-i="'+i+'">Borrar</button></span>';
+  } else {
+   li.innerHTML='<span>'+m.label+' <span class="m">gasto</span></span><span class="neg">−'+fmt(m.amt)+' <button class="sec" style="min-height:28px;padding:4px 8px;font-size:12px" data-i="'+i+'">Borrar</button></span>';
+  }
   ul.appendChild(li);
  });
+ ul.querySelectorAll('button[data-paid-i]').forEach(b=>{ b.onclick=()=>{ const m=moves[parseInt(b.dataset.paidI,10)]; m.paid=!paidOf(m); save(); render(); }; });
  ul.querySelectorAll('button[data-i]').forEach(b=>{ b.onclick=()=>{ moves.splice(parseInt(b.dataset.i),1); save(); render(); }; });
  document.getElementById('movEmpty').style.display=moves.length?'none':'block';
- const com=vend*data.commission;
+ const com=empComAmt[0]+empComAmt[1];
  const hasMoves=moves.length>0;
  const rentDay=hasMoves?rentDaily():0;
  const neto=vend-com-gasto-rentDay;
@@ -498,24 +562,29 @@ function render(){
  document.getElementById('tVeh').textContent=veh;
  document.getElementById('tCom').textContent='−'+fmt(com);
  document.getElementById('tNeto').textContent=fmt(neto);
+ document.getElementById('tEmp').innerHTML=[0,1].map(i=>'<div class="emp-line">'+empName(i)+': '+empVeh[i]+' vehículo'+(empVeh[i]===1?'':'s')+' · comisión '+fmt(empComAmt[i])+'</div>').join('');
+ document.getElementById('tPago').textContent='Cobrado: '+fmt(pagado)+' · Pendiente de pago: '+fmt(pendiente);
  document.getElementById('tGasto').textContent=(gasto?('Gastos del día: '+fmt(gasto)+' · '):'')+(hasMoves?('Renta del día: '+fmt(rentDay)):('Sin renta: día sin movimientos'));
- let gv=0,gg=0,gd=0;
- Object.values(data.days).forEach(ms=>{ if(!ms.length) return; gd++; ms.forEach(m=>{ if(m.type==='sale') gv+=m.amt; else gg+=m.amt; }); });
+ let gv=0,gg=0,gd=0,gCom=0;
+ Object.values(data.days).forEach(ms=>{ if(!ms.length) return; gd++; ms.forEach(m=>{ if(m.type==='sale'){ gv+=m.amt; gCom+=m.amt*empRate(empOf(m)); } else gg+=m.amt; }); });
  document.getElementById('gVend').textContent=fmt(gv);
- document.getElementById('gNeto').textContent=fmt(gv-gv*data.commission-gg-gd*rentDaily());
+ document.getElementById('gNeto').textContent=fmt(gv-gCom-gg-gd*rentDaily());
  const ym=curDay.slice(0,7);
  let mv=0,mg=0,md=0;
+ const mEmpVeh=[0,0], mEmpComAmt=[0,0];
  Object.keys(data.days).forEach(d=>{
   if(!d.startsWith(ym)) return;
   const ms=data.days[d];
   if(!ms.length) return;
   md++;
-  ms.forEach(m=>{ if(m.type==='sale') mv+=m.amt; else mg+=m.amt; });
+  ms.forEach(m=>{ if(m.type==='sale'){ mv+=m.amt; mEmpVeh[empOf(m)]++; mEmpComAmt[empOf(m)]+=m.amt*empRate(empOf(m)); } else mg+=m.amt; });
  });
+ const mCom=mEmpComAmt[0]+mEmpComAmt[1];
  document.getElementById('mVend').textContent=fmt(mv);
  document.getElementById('mGasto').textContent=fmt(mg);
- document.getElementById('mCom').textContent='−'+fmt(mv*data.commission);
- document.getElementById('mNeto').textContent=fmt(mv-mv*data.commission-mg-md*rentDaily());
+ document.getElementById('mCom').textContent='−'+fmt(mCom);
+ document.getElementById('mNeto').textContent=fmt(mv-mCom-mg-md*rentDaily());
+ document.getElementById('mEmp').textContent=[0,1].map(i=>empName(i)+': '+mEmpVeh[i]+' · '+fmt(mEmpComAmt[i])).join('  ·  ');
  document.getElementById('mLabel').textContent=monthName(curDay)+' · '+md+' día'+(md===1?'':'s')+' con movimientos · Renta: '+fmt(md*rentDaily());
  renderResv();
 }
